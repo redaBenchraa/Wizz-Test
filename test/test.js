@@ -1,5 +1,6 @@
 const request = require('supertest');
 const assert = require('assert');
+const nock = require('nock');
 const app = require('../index');
 
 /**
@@ -272,6 +273,99 @@ describe('POST /api/games/search', () => {
         assert.strictEqual(result.body[0].platform, 'ios');
         assert.strictEqual(result.body[1].name, 'Delta Two');
         assert.strictEqual(result.body[1].platform, 'ios');
+        done();
+      });
+  });
+});
+
+/**
+ * Testing populate games endpoint
+ */
+describe('POST /api/games/populate', () => {
+  const iosGames = [
+    {
+      publisher_id: 'pub1',
+      name: 'Game1',
+      id: 'store1',
+      bundle_id: 'bundle1',
+      version: '1.0',
+    },
+  ];
+
+  const androidGames = [
+    {
+      publisher_id: 'pub2',
+      name: 'Game2',
+      id: 'store2',
+      bundle_id: 'bundle2',
+      version: '2.0',
+    },
+  ];
+
+  beforeEach(() => {
+    nock('https://wizz-technical-test-dev.s3.eu-west-3.amazonaws.com')
+      .get('/ios.top100.json')
+      .reply(200, iosGames)
+      .get('/android.top100.json')
+      .reply(200, androidGames)
+      .get('/ios.top100.json')
+      .reply(200, iosGames)
+      .get('/android.top100.json')
+      .reply(200, androidGames);
+  });
+
+  afterEach(() => {
+    nock.cleanAll();
+  });
+
+  it('should populate games from both sources', (done) => {
+    request(app)
+      .post('/api/games/populate')
+      .set('Accept', 'application/json')
+      .expect('Content-Type', /json/)
+      .expect(200)
+      .end((err, result) => {
+        if (err) return done(err);
+        assert.strictEqual(result.body.insertedOrUpdated, 2);
+        done();
+      });
+  });
+
+  it('should be idempotent when called multiple times', (done) => {
+    request(app)
+      .post('/api/games/populate')
+      .set('Accept', 'application/json')
+      .expect(200)
+      .end((err) => {
+        if (err) return done(err);
+
+        request(app)
+          .post('/api/games/populate')
+          .set('Accept', 'application/json')
+          .expect(200)
+          .end((err2, result2) => {
+            if (err2) return done(err2);
+            assert.strictEqual(result2.body.insertedOrUpdated, 2);
+            done();
+          });
+      });
+  });
+
+  it('should handle API errors gracefully', (done) => {
+    nock.cleanAll();
+    nock('https://wizz-technical-test-dev.s3.eu-west-3.amazonaws.com')
+      .get('/ios.top100.json')
+      .replyWithError('API Error')
+      .get('/android.top100.json')
+      .replyWithError('API Error');
+
+    request(app)
+      .post('/api/games/populate')
+      .set('Accept', 'application/json')
+      .expect(500)
+      .end((err, result) => {
+        if (err) return done(err);
+        assert.strictEqual(result.body.error, 'populate_failed');
         done();
       });
   });

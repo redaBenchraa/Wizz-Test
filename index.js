@@ -1,3 +1,4 @@
+const fetch = (...args) => import('node-fetch').then(({default: fetch}) => fetch(...args));
 const express = require('express');
 const bodyParser = require('body-parser');
 const db = require('./models');
@@ -76,6 +77,58 @@ app.post('/api/games/search', (req, res) => {
       console.log('There was an error searching games', JSON.stringify(err));
       return res.status(400);
     });
+});
+
+app.post('/api/games/populate', async (req, res) => {
+    try {
+
+        const IOS_POPULAR_GAMES_URL = 'https://wizz-technical-test-dev.s3.eu-west-3.amazonaws.com/ios.top100.json';
+        const ANDROID_POPULAR_GAMES_URL = 'https://wizz-technical-test-dev.s3.eu-west-3.amazonaws.com/android.top100.json';
+
+        const loadGamesFromUrl = async (url, platform, limit = 100) => {
+            const response = await fetch(url);
+            const data = await response.json();
+            const games = (Array.isArray(data) ? data.flat() : (data.games || []))
+                .map(data => ({
+                    platform: platform,
+                    publisherId: data.publisher_id,
+                    name: data.name,
+                    storeId: data.id,
+                    bundleId: data.bundle_id,
+                    appVersion: data.version,
+                    isPublished: true,
+                }))
+                .filter((p) => p.storeId)
+                .slice(0, limit);
+            return games;
+        }
+
+        const [iosGames, androidGames] = await Promise.all([
+            loadGamesFromUrl(IOS_POPULAR_GAMES_URL, 'ios'),
+            loadGamesFromUrl(ANDROID_POPULAR_GAMES_URL, 'android'),
+        ]);
+
+        const allGames = [...iosGames, ...androidGames];
+
+        const upsertedGames = [];
+        for (const gameData of allGames) {
+            const [game, created] = await db.Game.findOrCreate({
+                where: {
+                    platform: gameData.platform,
+                    storeId: gameData.storeId,
+                },
+                defaults: gameData,
+            });
+            if (!created) {
+                await game.update(gameData);
+            }
+            upsertedGames.push(game);
+        }
+        return res.json({ insertedOrUpdated: upsertedGames.length });
+    } catch (e) {
+        console.error('***Error populating games', e);
+        return res.status(500).json({ error: 'populate_failed' });
+    }
 });
 
 app.listen(3000, () => {
