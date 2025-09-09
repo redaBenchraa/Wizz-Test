@@ -63,8 +63,38 @@ Many other applications at Voodoo will use consume this API.
 We are planning to put this project in production. According to you, what are the missing pieces to make this project production ready? 
 Please elaborate an action plan.
 
+#### Answer 1:
+To make the project production-ready, we need to strengthen it across multiple dimensions: security, resilience, observability, data quality, performance, and deployment.
+
+1. Security
+    - Add authentication / authorization to protect private routes
+    - Apply rate limiting on public routes
+    - Enforce CORS rules to restrict API access
+2. Resilience
+   - Add a health check endpoint for monitoring service availability
+   - Set timeouts and retries when fetching files from S3
+3. Observability
+   - Introduce metrics for search operations and data population
+   - Configure alerts for failures and abnormal behavior
+4. Data
+    - Validate all input payloads
+    - Add static typing where possible to reduce runtime errors
+5. Performance
+   - Migrate to a relational database (Postgres or MySQL) with a proper connection pool
+   - Create indexes on frequently queried attributes
+   - Use bulkCreate with 'update on conflict' for efficient data population
+   - Implement pagination and sorting for large result sets
+   - Cache frequently used searches with short TTL, based on observed metrics
+6. Deployment
+   - Set up a CI/CD pipeline to run tests, lint, build, and deploy to multiple environments
+
 #### Question 2:
 Let's pretend our data team is now delivering new files every day into the S3 bucket, and our service needs to ingest those files
 every day through the populate API. Could you describe a suitable solution to automate this? Feel free to propose architectural changes.
 
+#### Answer 2: 
+We can consider two main approaches:
+
+**Cloud-based solution**: By leveraging AWS services, we can use S3 event notifications to trigger a Lambda function. This function will call our API automatically whenever a file changes.
+**Scheduled job**: Alternatively, we can configure a CRON job to run daily, which will call our API at the scheduled interval.
 
