@@ -129,3 +129,150 @@ describe('GET /api/games', () => {
       });
   });
 });
+
+/**
+ * Testing search games endpoint
+ */
+
+describe('POST /api/games/search', () => {
+  const games = [
+    { publisherId: '1',
+      name: 'Alpha',
+      platform: 'android',
+      storeId: 'a1',
+      bundleId: 'alpha.bundle',
+      appVersion: '1.0.0',
+      isPublished: true,
+    },
+    { publisherId: '2',
+      name: 'Beta',
+      platform: 'android',
+      storeId: 'a2',
+      bundleId: 'beta.bundle',
+      appVersion: '1.0.1',
+      isPublished: true,
+    },
+    { publisherId: '3',
+      name: 'Gamma',
+      platform: 'ios',
+      storeId: 'i1',
+      bundleId: 'gamma.bundle',
+      appVersion: '2.0.0',
+      isPublished: true,
+    },
+    { publisherId: '4',
+      name: 'Delta',
+      platform: 'ios',
+      storeId: 'i2',
+      bundleId: 'delta.bundle',
+      appVersion: '2.0.1',
+      isPublished: true,
+    },
+    { publisherId: '5',
+      name: 'Delta Two',
+      platform: 'ios',
+      storeId: 'i2',
+      bundleId: 'delta.bundle',
+      appVersion: '2.0.1',
+      isPublished: true,
+    },
+  ];
+
+  before((done) => {
+    Promise.all(games.map((game) => request(app)
+      .post('/api/games')
+      .send(game)
+      .set('Accept', 'application/json'))).then(() => done()).catch(done);
+  });
+
+  it('should return all games when no name or platform is sent', (done) => {
+    request(app)
+      .post('/api/games/search')
+      .send({})
+      .set('Accept', 'application/json')
+      .expect('Content-Type', /json/)
+      .expect(200)
+      .end((err, result) => {
+        if (err) return done(err);
+        assert.strictEqual(result.body.length, 5);
+        done();
+      });
+  });
+
+  it('should return all games when name and platform are not strings', (done) => {
+    request(app)
+      .post('/api/games/search')
+      .send({ name: { like: 'Alpha' }, platform: { type: 'ios' } })
+      .set('Accept', 'application/json')
+      .expect('Content-Type', /json/)
+      .expect(200)
+      .end((err, result) => {
+        if (err) return done(err);
+        assert.strictEqual(result.body.length, 5);
+        done();
+      });
+  });
+
+  it('should return games filtered by name', (done) => {
+    request(app)
+      .post('/api/games/search')
+      .send({ name: 'Alpha' })
+      .set('Accept', 'application/json')
+      .expect('Content-Type', /json/)
+      .expect(200)
+      .end((err, result) => {
+        if (err) return done(err);
+        assert.strictEqual(result.body.length, 1);
+        assert.strictEqual(result.body[0].name, 'Alpha');
+        done();
+      });
+  });
+
+  it('should return games filtered by name (partial, trim and ignore case)', (done) => {
+    request(app)
+      .post('/api/games/search')
+      .send({ name: ' pha ' })
+      .set('Accept', 'application/json')
+      .expect('Content-Type', /json/)
+      .expect(200)
+      .end((err, result) => {
+        if (err) return done(err);
+        assert.strictEqual(result.body.length, 1);
+        assert.strictEqual(result.body[0].name, 'Alpha');
+        done();
+      });
+  });
+
+  it('should return games filtered by platform', (done) => {
+    request(app)
+      .post('/api/games/search')
+      .send({ platform: 'ios' })
+      .set('Accept', 'application/json')
+      .expect('Content-Type', /json/)
+      .expect(200)
+      .end((err, result) => {
+        if (err) return done(err);
+        assert.strictEqual(result.body.length, 3);
+        assert(result.body.every((game) => game.platform === 'ios'));
+        done();
+      });
+  });
+
+  it('should return games filtered by both name and platform', (done) => {
+    request(app)
+      .post('/api/games/search')
+      .send({ name: 'Delta', platform: '  ios  ' })
+      .set('Accept', 'application/json')
+      .expect('Content-Type', /json/)
+      .expect(200)
+      .end((err, result) => {
+        if (err) return done(err);
+        assert.strictEqual(result.body.length, 2);
+        assert.strictEqual(result.body[0].name, 'Delta');
+        assert.strictEqual(result.body[0].platform, 'ios');
+        assert.strictEqual(result.body[1].name, 'Delta Two');
+        assert.strictEqual(result.body[1].platform, 'ios');
+        done();
+      });
+  });
+});
